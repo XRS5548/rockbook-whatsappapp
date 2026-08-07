@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, uuid, pgEnum, jsonb, boolean, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, uuid, pgEnum, jsonb, boolean, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 
 // ==========================================
 // 1. SAAS USERS (Aapke platform ke customers)
@@ -81,5 +81,15 @@ export const messages = pgTable("messages", {
   payload: jsonb("payload"), // Media links, button clicks wagarah ke liye
   
   status: messageStatusEnum("status").default("sent").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+
+
+export const passwordResetTokens = pgTable("password_reset_tokens", {
+  id: text("id").primaryKey(),
+  email: varchar("email", { length: 255 }).notNull().unique(),
+  token: text("token").notNull(),
+  expires: timestamp("expires").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

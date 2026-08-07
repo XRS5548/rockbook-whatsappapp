@@ -97,15 +97,12 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
-      <Card className="w-full max-w-md shadow-lg">
+    <div className="min-h-screen flex items-center justify-center bg-background p-4">
+      <Card className="w-full max-w-md">
         <CardHeader className="space-y-1 text-center">
-          <div className="flex justify-center mb-4">
-            <div className="h-14 w-14 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-xl flex items-center justify-center shadow-md">
-              <span className="text-2xl font-bold text-white">R</span>
-            </div>
-          </div>
-          <CardTitle className="text-2xl font-bold tracking-tight">Create an account</CardTitle>
+          <CardTitle className="text-2xl font-bold tracking-tight">
+            Create an account
+          </CardTitle>
           <CardDescription>
             Join Rockbook and start managing your WhatsApp connections
           </CardDescription>
@@ -128,7 +125,6 @@ export default function RegisterPage() {
                 value={formData.name}
                 onChange={handleChange}
                 disabled={isLoading}
-                className="h-11"
               />
             </div>
 
@@ -142,7 +138,6 @@ export default function RegisterPage() {
                 value={formData.email}
                 onChange={handleChange}
                 disabled={isLoading}
-                className="h-11"
               />
             </div>
 
@@ -157,7 +152,7 @@ export default function RegisterPage() {
                   value={formData.password}
                   onChange={handleChange}
                   disabled={isLoading}
-                  className="h-11 pr-10"
+                  className="pr-10"
                 />
                 <Button
                   type="button"
@@ -189,7 +184,7 @@ export default function RegisterPage() {
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   disabled={isLoading}
-                  className="h-11 pr-10"
+                  className="pr-10"
                 />
                 <Button
                   type="button"
@@ -212,7 +207,7 @@ export default function RegisterPage() {
 
             <Button
               type="submit"
-              className="w-full h-11 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-md hover:shadow-lg transition-all duration-200"
+              className="w-full"
               disabled={isLoading}
             >
               {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -235,7 +230,7 @@ export default function RegisterPage() {
             Already have an account?{" "}
             <Link
               href="/login"
-              className="text-blue-600 hover:text-blue-500 font-medium transition-colors hover:underline underline-offset-4"
+              className="text-primary hover:underline underline-offset-4"
             >
               Sign in
             </Link>
