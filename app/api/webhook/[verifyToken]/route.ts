@@ -6,8 +6,8 @@ import { eq } from "drizzle-orm";
 
 // Fix: Properly type the params
 export async function GET(
-    request: NextRequest,
-    { params }: { params: { verifyToken: string } }
+   request: NextRequest, 
+  { params }: { params: Promise<{ verifyToken: string }> }
 ) {
     try {
         const { searchParams } = new URL(request.url);
@@ -15,7 +15,7 @@ export async function GET(
         const token = searchParams.get("hub.verify_token");
         const challenge = searchParams.get("hub.challenge");
 
-        const verifyToken = params.verifyToken;
+        const verifyToken = (await params).verifyToken;
 
         // Verify the token matches the one stored in database
         const [connection] = await db
@@ -41,10 +41,10 @@ export async function GET(
 
 export async function POST(
     request: NextRequest,
-    { params }: { params: { verifyToken: string } }
+    { params }: { params: Promise<{ verifyToken: string }> }
 ) {
     try {
-        const verifyToken = params.verifyToken;
+        const verifyToken = (await params).verifyToken;
 
         // Get the connection for this verify token
         const [connection] = await db

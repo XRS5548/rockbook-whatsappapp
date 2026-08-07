@@ -25,11 +25,11 @@ async function getUserIdFromToken(): Promise<string> {
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const userId = await getUserIdFromToken();
-    const accountId = params.id;
+    const accountId = (await params).id;
 
     await db
       .delete(whatsappConnections)
@@ -55,11 +55,11 @@ export async function DELETE(
 
 export async function PATCH(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const userId = await getUserIdFromToken();
-    const accountId = params.id;
+    const accountId = (await params).id;
     const { isActive } = await request.json();
 
     const [updatedAccount] = await db
