@@ -19,6 +19,7 @@ import {
   Infinity,
 } from "lucide-react";
 import Navbar from "@/components/home/Navbar";
+import Link from "next/link";
 
 const fadeInUp = {
   hidden: { opacity: 0, y: 30 },
@@ -141,10 +142,12 @@ export default function Home() {
             variants={fadeInUp}
             className="flex flex-col sm:flex-row items-center justify-center gap-4"
           >
-            <button className="group px-8 py-4 text-base font-semibold bg-gradient-to-r from-emerald-500 to-teal-600 rounded-xl hover:shadow-xl hover:shadow-emerald-500/25 transition-all flex items-center gap-2">
-              Start Free — No Credit Card
-              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-            </button>
+            <Link href={"/register"}>
+              <button className="group px-8 py-4 text-base font-semibold bg-gradient-to-r from-emerald-500 to-teal-600 rounded-xl hover:shadow-xl hover:shadow-emerald-500/25 transition-all flex items-center gap-2">
+                Start Free — No Credit Card
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              </button>
+            </Link>
             <button className="px-8 py-4 text-base font-medium border border-white/10 rounded-xl hover:bg-white/5 transition-all flex items-center gap-2">
               <Play className="w-5 h-5" />
               Watch Demo
