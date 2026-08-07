@@ -46,12 +46,16 @@ export default function Navbar() {
 
                 {/* Desktop CTA */}
                 <div className="hidden lg:flex items-center gap-3">
-                    <button className="text-sm text-gray-400 hover:text-white transition-colors px-3 py-2">
-                        Sign In
-                    </button>
-                    <button className="px-4 py-2 text-sm font-semibold bg-gradient-to-r from-emerald-500 to-teal-600 rounded-lg hover:shadow-lg hover:shadow-emerald-500/25 transition-all">
-                        Get Started
-                    </button>
+                    <Link href={"/login"} >
+                        <button className="text-sm text-gray-400 hover:text-white transition-colors px-3 py-2">
+                            Sign In
+                        </button>
+                    </Link>
+                    <Link href={"/register"}>
+                        <button className="px-4 py-2 text-sm font-semibold bg-gradient-to-r from-emerald-500 to-teal-600 rounded-lg hover:shadow-lg hover:shadow-emerald-500/25 transition-all">
+                            Get Started
+                        </button>
+                    </Link>
                 </div>
 
                 {/* Mobile Menu Button */}
