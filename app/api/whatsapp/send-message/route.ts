@@ -24,27 +24,6 @@ async function getUserIdFromToken(): Promise<string> {
   }
 }
 
-// Helper function to upload file to a public URL
-// In production, use a service like AWS S3, Cloudinary, or Supabase Storage
-async function uploadFileToPublicUrl(file: File): Promise<string> {
-  // For demo purposes, we'll use a placeholder
-  // In production, implement actual file upload here
-  
-  // Example with Cloudinary:
-  // const formData = new FormData();
-  // formData.append('file', file);
-  // formData.append('upload_preset', 'your_preset');
-  // const response = await fetch('https://api.cloudinary.com/v1_1/your_cloud/upload', {
-  //   method: 'POST',
-  //   body: formData,
-  // });
-  // const data = await response.json();
-  // return data.secure_url;
-  
-  // For now, throw an error since we need a real URL
-  throw new Error("File upload not implemented. Please upload to a cloud service first.");
-}
-
 export async function POST(request: NextRequest) {
   try {
     const userId = await getUserIdFromToken();
@@ -67,7 +46,8 @@ export async function POST(request: NextRequest) {
       locationAddress,
       messageId,
       emoji,
-      file // Base64 encoded file or file data
+      contacts: contactList,
+      mediaId
     } = body;
 
     // Validate required fields
@@ -182,20 +162,6 @@ export async function POST(request: NextRequest) {
       accessToken: connection.accessToken,
     });
 
-    // Process media URL - if it's a blob URL, we need to upload it first
-    let finalMediaUrl = mediaUrl;
-    if (mediaUrl && mediaUrl.startsWith('blob:')) {
-      // In production, you'd need to upload the blob to a cloud service
-      // For now, return an error
-      return NextResponse.json(
-        { 
-          message: "Cannot use blob URLs. Please upload the file to a cloud service first.",
-          suggestion: "Use a public URL for media files (e.g., from Cloudinary, AWS S3, etc.)"
-        },
-        { status: 400 }
-      );
-    }
-
     // Prepare and send message based on type
     let response;
     let waMessageId;
@@ -213,140 +179,129 @@ export async function POST(request: NextRequest) {
           break;
 
         case "image":
-          if (!finalMediaUrl) {
+          if (!mediaUrl && !mediaId) {
             return NextResponse.json(
-              { message: "Media URL is required for image messages" },
+              { message: "Media URL or Media ID is required for image messages" },
               { status: 400 }
             );
           }
-          // Validate URL
-          try {
-            new URL(finalMediaUrl);
-          } catch {
-            return NextResponse.json(
-              { message: "Invalid media URL format" },
-              { status: 400 }
-            );
-          }
-          response = await client.messages.sendImage({
+          
+          const imagePayload: any = {
             phoneNumberId: connection.phoneNumberId,
             to: phoneNumberToUse,
-            image: {
-              link: finalMediaUrl,
-              caption: caption || "",
-            },
-          });
+          };
+          
+          if (mediaId) {
+            imagePayload.image = { id: mediaId, caption: caption || "" };
+          } else {
+            imagePayload.image = { link: mediaUrl, caption: caption || "" };
+          }
+          
+          response = await client.messages.sendImage(imagePayload);
           waMessageId = response.messages?.[0]?.id;
           messageText = caption || "Image";
           break;
 
-        case "document":
-          if (!finalMediaUrl) {
-            return NextResponse.json(
-              { message: "Media URL is required for document messages" },
-              { status: 400 }
-            );
-          }
-          // Validate URL
-          try {
-            new URL(finalMediaUrl);
-          } catch {
-            return NextResponse.json(
-              { message: "Invalid media URL format" },
-              { status: 400 }
-            );
-          }
-          response = await client.messages.sendDocument({
-            phoneNumberId: connection.phoneNumberId,
-            to: phoneNumberToUse,
-            document: {
-              link: finalMediaUrl,
-              caption: caption || "",
-              filename: filename || "document.pdf",
-            },
-          });
-          waMessageId = response.messages?.[0]?.id;
-          messageText = caption || "Document";
-          break;
-
-        case "audio":
-          if (!finalMediaUrl) {
-            return NextResponse.json(
-              { message: "Media URL is required for audio messages" },
-              { status: 400 }
-            );
-          }
-          // Validate URL
-          try {
-            new URL(finalMediaUrl);
-          } catch {
-            return NextResponse.json(
-              { message: "Invalid media URL format" },
-              { status: 400 }
-            );
-          }
-          response = await client.messages.sendAudio({
-            phoneNumberId: connection.phoneNumberId,
-            to: phoneNumberToUse,
-            audio: {
-              link: finalMediaUrl,
-            },
-          });
-          waMessageId = response.messages?.[0]?.id;
-          messageText = "Audio message";
-          break;
-
         case "video":
-          if (!finalMediaUrl) {
+          if (!mediaUrl && !mediaId) {
             return NextResponse.json(
-              { message: "Media URL is required for video messages" },
+              { message: "Media URL or Media ID is required for video messages" },
               { status: 400 }
             );
           }
-          // Validate URL
-          try {
-            new URL(finalMediaUrl);
-          } catch {
-            return NextResponse.json(
-              { message: "Invalid media URL format" },
-              { status: 400 }
-            );
-          }
-          response = await client.messages.sendVideo({
+          
+          const videoPayload: any = {
             phoneNumberId: connection.phoneNumberId,
             to: phoneNumberToUse,
-            video: {
-              link: finalMediaUrl,
-              caption: caption || "",
-            },
-          });
+          };
+          
+          if (mediaId) {
+            videoPayload.video = { id: mediaId, caption: caption || "" };
+          } else {
+            videoPayload.video = { link: mediaUrl, caption: caption || "" };
+          }
+          
+          response = await client.messages.sendVideo(videoPayload);
           waMessageId = response.messages?.[0]?.id;
           messageText = caption || "Video";
           break;
 
-        case "sticker":
-          if (!finalMediaUrl) {
+        case "audio":
+          if (!mediaUrl && !mediaId) {
             return NextResponse.json(
-              { message: "Media URL is required for sticker messages" },
+              { message: "Media URL or Media ID is required for audio messages" },
               { status: 400 }
             );
           }
-          // Validate URL
-          try {
-            new URL(finalMediaUrl);
-          } catch {
-            return NextResponse.json(
-              { message: "Invalid media URL format" },
-              { status: 400 }
-            );
-          }
-          response = await client.messages.sendSticker({
+          
+          const audioPayload: any = {
             phoneNumberId: connection.phoneNumberId,
             to: phoneNumberToUse,
-            sticker: {
-              link: finalMediaUrl,
-            },
-          });
+          };
+          
+          if (mediaId) {
+            audioPayload.audio = { id: mediaId };
+          } else {
+            audioPayload.audio = { link: mediaUrl };
+          }
+          
+          response = await client.messages.sendAudio(audioPayload);
+          waMessageId = response.messages?.[0]?.id;
+          messageText = "Audio message";
+          break;
+
+        case "document":
+          if (!mediaUrl && !mediaId) {
+            return NextResponse.json(
+              { message: "Media URL or Media ID is required for document messages" },
+              { status: 400 }
+            );
+          }
+          
+          const documentPayload: any = {
+            phoneNumberId: connection.phoneNumberId,
+            to: phoneNumberToUse,
+          };
+          
+          if (mediaId) {
+            documentPayload.document = { 
+              id: mediaId, 
+              caption: caption || "",
+              filename: filename || "document.pdf"
+            };
+          } else {
+            documentPayload.document = { 
+              link: mediaUrl, 
+              caption: caption || "",
+              filename: filename || "document.pdf"
+            };
+          }
+          
+          response = await client.messages.sendDocument(documentPayload);
+          waMessageId = response.messages?.[0]?.id;
+          messageText = caption || "Document";
+          break;
+
+        case "sticker":
+          if (!mediaUrl && !mediaId) {
+            return NextResponse.json(
+              { message: "Media URL or Media ID is required for sticker messages" },
+              { status: 400 }
+            );
+          }
+          
+          const stickerPayload: any = {
+            phoneNumberId: connection.phoneNumberId,
+            to: phoneNumberToUse,
+          };
+          
+          if (mediaId) {
+            stickerPayload.sticker = { id: mediaId };
+          } else {
+            stickerPayload.sticker = { link: mediaUrl };
+          }
+          
+          response = await client.messages.sendSticker(stickerPayload);
           waMessageId = response.messages?.[0]?.id;
           messageText = "Sticker";
           break;
@@ -358,6 +313,7 @@ export async function POST(request: NextRequest) {
               { status: 400 }
             );
           }
+          
           response = await client.messages.sendLocation({
             phoneNumberId: connection.phoneNumberId,
             to: phoneNumberToUse,
@@ -373,16 +329,17 @@ export async function POST(request: NextRequest) {
           break;
 
         case "contact":
-          if (!body.contacts) {
+          if (!contactList || !Array.isArray(contactList) || contactList.length === 0) {
             return NextResponse.json(
               { message: "Contacts array is required for contact messages" },
               { status: 400 }
             );
           }
+          
           response = await client.messages.sendContacts({
             phoneNumberId: connection.phoneNumberId,
             to: phoneNumberToUse,
-            contacts: body.contacts,
+            contacts: contactList,
           });
           waMessageId = response.messages?.[0]?.id;
           messageText = "Contact shared";
@@ -395,6 +352,7 @@ export async function POST(request: NextRequest) {
               { status: 400 }
             );
           }
+          
           response = await client.messages.sendReaction({
             phoneNumberId: connection.phoneNumberId,
             to: phoneNumberToUse,
@@ -414,6 +372,7 @@ export async function POST(request: NextRequest) {
               { status: 400 }
             );
           }
+          
           response = await client.messages.sendTemplate({
             phoneNumberId: connection.phoneNumberId,
             to: phoneNumberToUse,

@@ -1,3 +1,4 @@
+// app/api/whatsapp/messages/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { messages, whatsappConnections, contacts } from "@/db/schema";
@@ -7,20 +8,56 @@ import jwt from "jsonwebtoken";
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key-here";
 
-async function getUserIdFromToken(): Promise<string> {
-  const cookieStore = cookies();
-  const token = (await cookieStore).get("auth_token")?.value;
+// Helper function to extract media URL from various payload formats
+function extractMediaUrl(payload: any): string | null {
+  if (!payload) return null;
   
-  if (!token) {
-    throw new Error("Unauthorized");
-  }
+  // Check for direct media URLs
+  if (payload.mediaUrl) return payload.mediaUrl;
+  if (payload.url) return payload.url;
+  
+  // Check for Meta's format
+  if (payload.image?.link) return payload.image.link;
+  if (payload.image?.id) return payload.image.id; // Will need to be resolved
+  if (payload.video?.link) return payload.video.link;
+  if (payload.video?.id) return payload.video.id;
+  if (payload.document?.link) return payload.document.link;
+  if (payload.document?.id) return payload.document.id;
+  if (payload.audio?.id) return payload.audio.id;
+  if (payload.sticker?.id) return payload.sticker.id;
+  
+  // Check for Kapso's media_url extension
+  if (payload.kapso?.mediaUrl) return payload.kapso.mediaUrl;
+  
+  return null;
+}
 
-  try {
-    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string };
-    return decoded.userId;
-  } catch (error) {
-    throw new Error("Invalid token");
-  }
+// Helper to determine message type from payload
+function getMessageType(payload: any): string {
+  if (!payload) return "text";
+  if (payload.image) return "image";
+  if (payload.video) return "video";
+  if (payload.document) return "document";
+  if (payload.audio) return "audio";
+  if (payload.sticker) return "sticker";
+  if (payload.location) return "location";
+  if (payload.contacts) return "contacts";
+  if (payload.interactive) return "interactive";
+  if (payload.reaction) return "reaction";
+  if (payload.template) return "template";
+  return "text";
+}
+
+// Helper to extract text content
+function extractText(payload: any): string | null {
+  if (!payload) return null;
+  if (payload.text?.body) return payload.text.body;
+  if (payload.text) return typeof payload.text === "string" ? payload.text : null;
+  if (payload.button?.text) return payload.button.text;
+  if (payload.interactive?.button_reply?.title) return payload.interactive.button_reply.title;
+  if (payload.interactive?.list_reply?.title) return payload.interactive.list_reply.title;
+  if (payload.caption) return payload.caption;
+  return null;
 }
 
 export async function GET(request: NextRequest) {
@@ -32,9 +69,8 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(searchParams.get("limit") || "50");
     const offset = parseInt(searchParams.get("offset") || "0");
 
-    // If contactId is provided, fetch messages for that contact
     if (contactId) {
-      // First verify the contact belongs to the user
+      // Verify contact belongs to user
       const contactData = await db
         .select()
         .from(contacts)
@@ -57,7 +93,7 @@ export async function GET(request: NextRequest) {
         );
       }
 
-      // Fetch messages for this contact
+      // Fetch messages with properly parsed payloads
       const result = await db
         .select()
         .from(messages)
@@ -66,30 +102,40 @@ export async function GET(request: NextRequest) {
         .limit(limit)
         .offset(offset);
 
-      // Reverse to show oldest first
-      const messagesList = result.reverse();
+      // Parse and enhance messages for display
+      const messagesList = result.reverse().map(msg => {
+        const payload = typeof msg.payload === 'string' 
+          ? JSON.parse(msg.payload) 
+          : msg.payload;
+        
+        return {
+          ...msg,
+          payload,
+          // Add computed fields for easier rendering
+          mediaUrl: extractMediaUrl(payload),
+          displayText: msg.text || extractText(payload) || null,
+          messageType: msg.type || getMessageType(payload),
+        };
+      });
 
-      // Get total count - simpler approach without SQL
+      // Get total count
       const allMessages = await db
         .select()
         .from(messages)
         .where(eq(messages.contactId, contactId));
 
-      const total = allMessages.length;
-
       return NextResponse.json({
         messages: messagesList,
         pagination: {
-          total: total,
-          limit: limit,
-          offset: offset,
+          total: allMessages.length,
+          limit,
+          offset,
         },
       });
     }
 
-    // If connectionId is provided, fetch messages for that connection
     if (connectionId) {
-      // Verify the connection belongs to the user
+      // Similar logic for connection-based queries
       const connectionData = await db
         .select()
         .from(whatsappConnections)
@@ -108,7 +154,6 @@ export async function GET(request: NextRequest) {
         );
       }
 
-      // Fetch messages for this connection
       const result = await db
         .select()
         .from(messages)
@@ -117,27 +162,35 @@ export async function GET(request: NextRequest) {
         .limit(limit)
         .offset(offset);
 
-      const messagesList = result.reverse();
+      const messagesList = result.reverse().map(msg => {
+        const payload = typeof msg.payload === 'string' 
+          ? JSON.parse(msg.payload) 
+          : msg.payload;
+        
+        return {
+          ...msg,
+          payload,
+          mediaUrl: extractMediaUrl(payload),
+          displayText: msg.text || extractText(payload) || null,
+          messageType: msg.type || getMessageType(payload),
+        };
+      });
 
-      // Get total count - simpler approach without SQL
       const allMessages = await db
         .select()
         .from(messages)
         .where(eq(messages.connectionId, connectionId));
 
-      const total = allMessages.length;
-
       return NextResponse.json({
         messages: messagesList,
         pagination: {
-          total: total,
-          limit: limit,
-          offset: offset,
+          total: allMessages.length,
+          limit,
+          offset,
         },
       });
     }
 
-    // If no specific filter, return error
     return NextResponse.json(
       { message: "Either contactId or connectionId is required" },
       { status: 400 }
@@ -145,14 +198,9 @@ export async function GET(request: NextRequest) {
 
   } catch (error) {
     console.error("Error fetching messages:", error);
-    
     if (error instanceof Error && error.message === "Unauthorized") {
-      return NextResponse.json(
-        { message: "Unauthorized" },
-        { status: 401 }
-      );
+      return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
-
     return NextResponse.json(
       { message: "Failed to fetch messages" },
       { status: 500 }
@@ -160,242 +208,14 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function getUserIdFromToken(): Promise<string> {
+  const cookieStore = cookies();
+  const token = (await cookieStore).get("auth_token")?.value;
+  if (!token) throw new Error("Unauthorized");
   try {
-    const userId = await getUserIdFromToken();
-    const body = await request.json();
-    const { 
-      contactId, 
-      connectionId, 
-      waMessageId, 
-      direction, 
-      type, 
-      text, 
-      payload, 
-      status 
-    } = body;
-
-    // Validate required fields
-    if (!contactId || !connectionId || !waMessageId || !direction || !type) {
-      return NextResponse.json(
-        { message: "Missing required fields: contactId, connectionId, waMessageId, direction, type" },
-        { status: 400 }
-      );
-    }
-
-    // Verify the connection belongs to the user
-    const connectionData = await db
-      .select()
-      .from(whatsappConnections)
-      .where(
-        and(
-          eq(whatsappConnections.id, connectionId),
-          eq(whatsappConnections.userId, userId)
-        )
-      )
-      .limit(1);
-
-    if (!connectionData || connectionData.length === 0) {
-      return NextResponse.json(
-        { message: "Connection not found or unauthorized" },
-        { status: 404 }
-      );
-    }
-
-    // Verify the contact belongs to the connection
-    const contactData = await db
-      .select()
-      .from(contacts)
-      .where(
-        and(
-          eq(contacts.id, contactId),
-          eq(contacts.connectionId, connectionId)
-        )
-      )
-      .limit(1);
-
-    if (!contactData || contactData.length === 0) {
-      return NextResponse.json(
-        { message: "Contact not found or unauthorized" },
-        { status: 404 }
-      );
-    }
-
-    // Check if message already exists
-    const existingMessage = await db
-      .select()
-      .from(messages)
-      .where(eq(messages.waMessageId, waMessageId))
-      .limit(1);
-
-    if (existingMessage && existingMessage.length > 0) {
-      return NextResponse.json(
-        { message: "Message already exists", data: existingMessage[0] },
-        { status: 409 }
-      );
-    }
-
-    // Create the message
-    const newMessage = await db
-      .insert(messages)
-      .values({
-        connectionId,
-        contactId,
-        waMessageId,
-        direction,
-        type,
-        text: text || null,
-        payload: payload || null,
-        status: status || "sent",
-      })
-      .returning();
-
-    return NextResponse.json(
-      { message: "Message created successfully", data: newMessage[0] },
-      { status: 201 }
-    );
-
+    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string };
+    return decoded.userId;
   } catch (error) {
-    console.error("Error creating message:", error);
-    
-    if (error instanceof Error && error.message === "Unauthorized") {
-      return NextResponse.json(
-        { message: "Unauthorized" },
-        { status: 401 }
-      );
-    }
-
-    return NextResponse.json(
-      { message: "Failed to create message" },
-      { status: 500 }
-    );
-  }
-}
-
-export async function PATCH(request: NextRequest) {
-  try {
-    const userId = await getUserIdFromToken();
-    const body = await request.json();
-    const { messageId, status } = body;
-
-    if (!messageId || !status) {
-      return NextResponse.json(
-        { message: "messageId and status are required" },
-        { status: 400 }
-      );
-    }
-
-    // Verify the message belongs to the user
-    const messageData = await db
-      .select()
-      .from(messages)
-      .innerJoin(
-        whatsappConnections,
-        eq(messages.connectionId, whatsappConnections.id)
-      )
-      .where(
-        and(
-          eq(messages.id, messageId),
-          eq(whatsappConnections.userId, userId)
-        )
-      )
-      .limit(1);
-
-    if (!messageData || messageData.length === 0) {
-      return NextResponse.json(
-        { message: "Message not found or unauthorized" },
-        { status: 404 }
-      );
-    }
-
-    // Update the message status
-    const updatedMessage = await db
-      .update(messages)
-      .set({ status })
-      .where(eq(messages.id, messageId))
-      .returning();
-
-    return NextResponse.json(
-      { message: "Message updated successfully", data: updatedMessage[0] },
-      { status: 200 }
-    );
-
-  } catch (error) {
-    console.error("Error updating message:", error);
-    
-    if (error instanceof Error && error.message === "Unauthorized") {
-      return NextResponse.json(
-        { message: "Unauthorized" },
-        { status: 401 }
-      );
-    }
-
-    return NextResponse.json(
-      { message: "Failed to update message" },
-      { status: 500 }
-    );
-  }
-}
-
-export async function DELETE(request: NextRequest) {
-  try {
-    const userId = await getUserIdFromToken();
-    const { searchParams } = new URL(request.url);
-    const messageId = searchParams.get("messageId");
-
-    if (!messageId) {
-      return NextResponse.json(
-        { message: "messageId is required" },
-        { status: 400 }
-      );
-    }
-
-    // Verify the message belongs to the user
-    const messageData = await db
-      .select()
-      .from(messages)
-      .innerJoin(
-        whatsappConnections,
-        eq(messages.connectionId, whatsappConnections.id)
-      )
-      .where(
-        and(
-          eq(messages.id, messageId),
-          eq(whatsappConnections.userId, userId)
-        )
-      )
-      .limit(1);
-
-    if (!messageData || messageData.length === 0) {
-      return NextResponse.json(
-        { message: "Message not found or unauthorized" },
-        { status: 404 }
-      );
-    }
-
-    // Delete the message
-    await db
-      .delete(messages)
-      .where(eq(messages.id, messageId));
-
-    return NextResponse.json(
-      { message: "Message deleted successfully" },
-      { status: 200 }
-    );
-
-  } catch (error) {
-    console.error("Error deleting message:", error);
-    
-    if (error instanceof Error && error.message === "Unauthorized") {
-      return NextResponse.json(
-        { message: "Unauthorized" },
-        { status: 401 }
-      );
-    }
-
-    return NextResponse.json(
-      { message: "Failed to delete message" },
-      { status: 500 }
-    );
+    throw new Error("Invalid token");
   }
 }
